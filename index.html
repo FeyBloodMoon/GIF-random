@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#07070b" />
+  <title>GIF.TV — Полноэкранный поток GIF через открытые API</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='16' fill='%2311111a'/><circle cx='32' cy='32' r='18' fill='none' stroke='%23a855f7' stroke-width='5'/><polygon points='27,23 43,32 27,41' fill='%2322d3ee'/></svg>" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body class="mode-cover">
+  <!-- Fullscreen Stage -->
+  <main id="stage" class="stage" aria-label="Полноэкранный просмотр GIF">
+    <!-- Ambient blurred backdrop for Cinema/Contain mode & smooth transitions -->
+    <div class="ambient-layer" aria-hidden="true">
+      <img id="ambient-a" class="ambient-img active" alt="" decoding="async" referrerpolicy="no-referrer" />
+      <img id="ambient-b" class="ambient-img" alt="" decoding="async" referrerpolicy="no-referrer" />
+      <div class="ambient-vignette"></div>
+    </div>
+
+    <!-- Primary Double-Buffered Fullscreen GIF Layer -->
+    <div class="media-layer" id="media-layer">
+      <img id="gif-a" class="gif-frame active" alt="Полноэкранная GIF анимация" decoding="async" referrerpolicy="no-referrer" />
+      <img id="gif-b" class="gif-frame" alt="Полноэкранная GIF анимация" decoding="async" referrerpolicy="no-referrer" />
+    </div>
+
+    <!-- Subtle loading spinner when waiting on network -->
+    <div id="loader" class="loader" aria-live="polite">
+      <div class="loader-ring"></div>
+      <span id="loader-text">Загружаем GIF из открытых API…</span>
+    </div>
+
+    <!-- Autoplay progress bar along top edge -->
+    <div id="autoplay-track" class="autoplay-track hidden" aria-hidden="true">
+      <div id="autoplay-bar" class="autoplay-bar"></div>
+    </div>
+
+    <!-- Top HUD Bar -->
+    <header id="hud-top" class="hud hud-top">
+      <div class="brand-group">
+        <div class="brand-logo" title="GIF.TV — Открытые GIF API">
+          <span class="brand-dot"></span>
+          <span class="brand-name">GIF<span class="brand-accent">.TV</span></span>
+        </div>
+        <div id="api-pill" class="api-pill" title="Текущий открытый API источник">
+          <span class="api-status-dot"></span>
+          <span id="source-badge-text">OPEN API</span>
+        </div>
+      </div>
+
+      <!-- Search & Quick Tags -->
+      <form id="search-form" class="search-bar" autocomplete="off">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input
+          id="search-input"
+          type="text"
+          placeholder="Поиск GIF по теме (космос, котики, dance, neon...)"
+          aria-label="Поиск GIF по теме"
+        />
+        <button type="button" id="search-clear" class="icon-mini hidden" title="Сбросить поиск" aria-label="Сбросить поиск">✕</button>
+      </form>
+
+      <!-- Top Right Actions -->
+      <div class="top-actions">
+        <button type="button" id="btn-sources" class="glass-btn" title="Выбрать открытые API и категории">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+            <polyline points="2 17 12 22 22 17"></polyline>
+            <polyline points="2 12 12 17 22 12"></polyline>
+          </svg>
+          <span class="btn-label" id="current-source-label">Микс всех API</span>
+        </button>
+
+        <button type="button" id="btn-favorites-drawer" class="glass-btn" title="Избранные GIF">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+          </svg>
+          <span class="badge-count" id="fav-count">0</span>
+        </button>
+
+        <button type="button" id="btn-zen" class="glass-btn icon-only" title="Скрыть интерфейс — чистый экран (клавиша H)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Quick Preset Chips Row -->
+    <nav id="quick-tags" class="hud quick-tags" aria-label="Быстрые темы"></nav>
+
+    <!-- Bottom HUD Dock & GIF Metadata -->
+    <footer id="hud-bottom" class="hud hud-bottom">
+      <div class="gif-meta">
+        <h1 id="gif-title" class="gif-title">Запускаем поток полноэкранных GIF…</h1>
+        <div class="gif-subrow">
+          <span id="gif-subtitle" class="gif-subtitle">Открытые API без ключей</span>
+          <span class="meta-sep">•</span>
+          <a id="gif-source-link" href="#" target="_blank" rel="noopener noreferrer" class="gif-source-link">Оригинал ↗</a>
+        </div>
+      </div>
+
+      <div class="control-dock" role="toolbar" aria-label="Управление плеером">
+        <button type="button" id="btn-prev" class="dock-btn" title="Предыдущая GIF (←)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+        </button>
+
+        <button type="button" id="btn-next" class="dock-btn primary-btn" title="Следующая случайная GIF (Пробел / → / Клик по экрану)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <polyline points="16 3 21 3 21 8"></polyline>
+            <line x1="4" y1="20" x2="21" y2="3"></line>
+            <polyline points="21 16 21 21 16 21"></polyline>
+            <line x1="15" y1="15" x2="21" y2="21"></line>
+            <line x1="4" y1="4" x2="9" y2="9"></line>
+          </svg>
+          <span>Следующая GIF</span>
+        </button>
+
+        <div class="dock-divider"></div>
+
+        <button type="button" id="btn-autoplay" class="dock-btn" title="Автопереключение слайд-шоу (P)">
+          <svg id="icon-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+          </svg>
+          <svg id="icon-pause" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <rect x="6" y="4" width="4" height="16"></rect>
+            <rect x="14" y="4" width="4" height="16"></rect>
+          </svg>
+          <span id="autoplay-label" class="dock-sublabel">Авто</span>
+        </button>
+
+        <button type="button" id="btn-interval" class="dock-btn text-chip" title="Интервал автопереключения">
+          <span id="interval-label">6 сек</span>
+        </button>
+
+        <button type="button" id="btn-fit" class="dock-btn" title="Режим заполнения экрана: Весь экран / Целиком (V)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+            <path d="M8 10l-2 2 2 2M16 10l2 2-2 2"></path>
+          </svg>
+          <span id="fit-label" class="dock-sublabel">Заполнить</span>
+        </button>
+
+        <button type="button" id="btn-like" class="dock-btn" title="Сохранить в избранное (L)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+          </svg>
+        </button>
+
+        <button type="button" id="btn-copy" class="dock-btn" title="Скопировать прямую ссылку на GIF (C)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+          </svg>
+        </button>
+
+        <button type="button" id="btn-fullscreen" class="dock-btn" title="Развернуть на весь экран монитора (F)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+          </svg>
+        </button>
+      </div>
+    </footer>
+
+    <!-- Floating Zen Exit Hint -->
+    <button type="button" id="btn-exit-zen" class="zen-exit-pill hidden" title="Показать управление (H или Esc)">
+      Показать интерфейс (H)
+    </button>
+  </main>
+
+  <!-- Sources & API Modal -->
+  <aside id="modal-sources" class="modal-backdrop hidden" aria-hidden="true">
+    <div class="modal-panel" role="dialog" aria-labelledby="modal-sources-title">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-sources-title">Открытые GIF API</h2>
+          <p class="modal-subtitle">Выберите конкретный источник или оставьте микс всех бесплатных API без ключей</p>
+        </div>
+        <button type="button" class="close-btn" data-close="modal-sources" aria-label="Закрыть">✕</button>
+      </div>
+
+      <div id="sources-grid" class="sources-grid"></div>
+
+      <div class="giphy-box">
+        <div class="giphy-box-head">
+          <span class="giphy-badge">ОПЦИОНАЛЬНО</span>
+          <strong>Ключ GIPHY API (если хотите подключить каталог GIPHY)</strong>
+        </div>
+        <p class="giphy-box-desc">
+          Все основные источники выше работают сразу и без регистрации. Если у вас есть бесплатный ключ с
+          <a href="https://developers.giphy.com/" target="_blank" rel="noopener noreferrer">developers.giphy.com</a>,
+          вставьте его ниже для поиска по миллионам GIF:
+        </p>
+        <div class="giphy-input-row">
+          <input id="giphy-key-input" type="password" placeholder="Вставьте GIPHY API Key..." autocomplete="off" />
+          <button type="button" id="btn-save-giphy" class="save-key-btn">Сохранить</button>
+        </div>
+      </div>
+
+      <div class="shortcuts-help">
+        <span>Горячие клавиши:</span>
+        <kbd>Пробел</kbd> / <kbd>→</kbd> следующая
+        <kbd>←</kbd> назад
+        <kbd>P</kbd> автоплей
+        <kbd>V</kbd> масштаб
+        <kbd>F</kbd> полный экран
+        <kbd>H</kbd> скрыть UI
+      </div>
+    </div>
+  </aside>
+
+  <!-- Favorites Drawer Modal -->
+  <aside id="modal-favorites" class="modal-backdrop hidden" aria-hidden="true">
+    <div class="modal-panel favorites-panel" role="dialog" aria-labelledby="modal-fav-title">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-fav-title">Избранные GIF</h2>
+          <p class="modal-subtitle">Сохранённые анимации в вашем браузере — нажмите на любую, чтобы открыть на весь экран</p>
+        </div>
+        <button type="button" class="close-btn" data-close="modal-favorites" aria-label="Закрыть">✕</button>
+      </div>
+      <div id="favorites-grid" class="favorites-grid"></div>
+    </div>
+  </aside>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
